@@ -550,8 +550,12 @@ class P2PNode:
         if not majority_hash:
             return False, "No valid peer ledger hash is available for repair."
 
-        if max_count <= total_expected / 2:
-            return False, f"No majority ledger hash yet ({max_count}/{total_expected})."
+        # 自承 INVALID/EMPTY 的節點已舉手承認本地壞了，不該算進分母——
+        # 否則 3 honest + 3 tampered(INVALID) 時 3 > 3 不成立 → 永久凍結。
+        invalid_count = sum(1 for h in all_votes.values() if h in ["INVALID", "EMPTY"])
+        effective_total = total_expected - invalid_count
+        if max_count <= effective_total / 2:
+            return False, f"No majority ledger hash yet ({max_count}/{effective_total} effective, {total_expected} total)."
 
         if my_hash == majority_hash:
             return True, "Local ledger already matches the majority."
@@ -729,8 +733,13 @@ class P2PNode:
 
         majority_hash, max_count = valid_hashes.most_common(1)[0]
 
-        # 5. 判斷是否過半數
-        if max_count > total_expected / 2:
+        # 自承 INVALID/EMPTY 的節點已舉手承認本地壞了，不該算進分母——
+        # 否則 3 honest + 3 tampered(INVALID) 時 3 > 3 不成立 → 共識失敗 → 全網凍結 → 死鎖。
+        invalid_count = sum(1 for h in all_votes.values() if h in ["INVALID", "EMPTY"])
+        effective_total = total_expected - invalid_count
+
+        # 5. 判斷是否過半數（以「有效節點」為分母）
+        if max_count > effective_total / 2:
 
             # 找出所有「實名制」回報但與多數派不一致的節點。
             # 同時保留兩份：display（給使用者看）與 raw node_id（直接推送 TCP 用）。
@@ -804,7 +813,7 @@ class P2PNode:
                 self.network_trusted = True
                 self.network_trusted_reason = ""
                 self._broadcast_trust(live_peers)
-                output_msg += f"\n共識通過 ({max_count}/{total_expected})\n獎勵: 100 -> {target}"
+                output_msg += f"\n共識通過 ({max_count}/{effective_total} 有效，{total_expected} 總)\n獎勵: 100 -> {target}"
                 self._execute_transaction("SYSTEM", target, "100")
                 # 廣播交易給所有人
                 for peer in self.peers:
@@ -813,9 +822,9 @@ class P2PNode:
                 # 走到這裡保證 tampered 非空（我自己就在 tampered 裡），provider_id 一定有定義
                 output_msg += f"\n本機已向 {provider_id} 修復\n本輪不發放獎勵"
         else:
-            output_msg += f"\n未達過半 ({max_count}/{total_expected})"
+            output_msg += f"\n未達過半 ({max_count}/{effective_total} 有效，{total_expected} 總)"
             self.network_trusted = False
-            reason = f"無法達成過半數共識 ({max_count}/{total_expected})"
+            reason = f"無法達成過半數共識 ({max_count}/{effective_total} 有效，{total_expected} 總)"
             self.network_trusted_reason = reason
             self._broadcast_distrust(reason, live_peers)
 

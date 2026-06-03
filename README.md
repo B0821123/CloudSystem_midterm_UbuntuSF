@@ -1,4 +1,6 @@
-# Vortex P2P — A 6-Node Blockchain Consensus Demo
+# Aegis-Chain
+
+> *A self-healing P2P ledger with majority-vote consensus and tamper detection over UDP/TCP.*
 
 > Cloud System midterm project
 > M1421070 Hung-Yi Tai · M1429012 Cheng-Han Wu
